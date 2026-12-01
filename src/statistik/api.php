@@ -70,11 +70,63 @@ function http(string $metode, string $url, array $header, ?string $body = null):
 }
 
 // ---------- login ----------
+// Dua cara masuk: (1) sandi dari file di luar public_html, lalu disimpan sebagai cookie bertanda tangan
+// selama 30 hari, atau (2) token GitHub yang sama dengan /admin/ (header X-Token).
+const SESI_HARI = 30;
+
+function sandiFile(): string
+{
+    global $CFG;
+    $f = $CFG['sandi'] ?? '';
+    return ($f !== '' && is_file($f)) ? trim((string) file_get_contents($f)) : '';
+}
+
+function tandaSesi(int $exp, string $sandi): string
+{
+    return hash_hmac('sha256', 'statistik|' . $exp, 'statistik-sesi|' . $sandi);
+}
+
+function pasangCookie(string $isi, int $exp): void
+{
+    setcookie('st_sesi', $isi, ['expires' => $exp, 'path' => '/statistik/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true, 'samesite' => 'Strict']);
+}
+
+function sesiSah(): bool
+{
+    $c = (string) ($_COOKIE['st_sesi'] ?? '');
+    $sandi = sandiFile();
+    if ($sandi === '' || !preg_match('/^(\d+)\.([a-f0-9]{64})$/', $c, $m)) return false;
+    return (int) $m[1] > time() && hash_equals(tandaSesi((int) $m[1], $sandi), $m[2]);
+}
+
+function ipKunci(): string
+{
+    return 'gagal-masuk:' . hash('sha256', (string) ($_SERVER['REMOTE_ADDR'] ?? ''));
+}
+
+function masuk(string $coba): void
+{
+    $sandi = sandiFile();
+    if ($sandi === '') gagal(400, 'Sandi belum dibuat. Buat file statistik-sandi.txt di folder home (di luar public_html) lewat cPanel File Manager, isi dengan sandi pilihanmu.');
+    $gagalan = cacheAmbil(ipKunci(), 900);
+    $gagalan = is_int($gagalan) ? $gagalan : 0;
+    if ($gagalan >= 5) gagal(429, 'Terlalu banyak percobaan. Coba lagi 15 menit lagi.');
+    if (!hash_equals($sandi, $coba)) {
+        cacheSimpan(ipKunci(), $gagalan + 1);
+        gagal(401, 'Sandi salah.');
+    }
+    $exp = time() + SESI_HARI * 86400;
+    pasangCookie($exp . '.' . tandaSesi($exp, $sandi), $exp);
+    keluar(200, ['ok' => true]);
+}
+
 function cekLogin(): void
 {
     global $CFG, $DEMO;
+    if (sesiSah()) return;
     $token = trim($_SERVER['HTTP_X_TOKEN'] ?? '');
-    if ($token === '') gagal(401, 'Belum masuk.');
+    if ($token === '') gagal(401, '');
     if ($DEMO) return;
     $kunci = 'login:' . hash('sha256', $token);
     if (cacheAmbil($kunci, 900) === true) return;
@@ -82,7 +134,7 @@ function cekLogin(): void
         'Authorization: Bearer ' . $token,
         'Accept: application/vnd.github+json',
     ]);
-    if ($kode === 401) gagal(401, 'Token GitHub tidak valid atau sudah kedaluwarsa.');
+    if ($kode === 401) gagal(401, 'Token GitHub tidak valid atau sudah kedaluwarsa. Masuk pakai sandi saja.');
     if ($kode !== 200 || empty($repo['permissions']['push'])) gagal(403, 'Token ini tidak punya izin ke repo ' . $CFG['repo'] . '.');
     cacheSimpan($kunci, true);
 }
@@ -281,24 +333,32 @@ function demo(string $aksi, array $situs, string $mulai, string $akhir)
 }
 
 // ---------- rute ----------
-// Cek cepat tanpa login: menampilkan apa yang benar-benar diterima server (tidak berisi rahasia).
-if (($_GET['cek'] ?? '') === '1' || strpos((string) ($_SERVER['QUERY_STRING'] ?? ''), 'cek=1') !== false) {
-    keluar(200, ['get' => $_GET, 'query_string' => $_SERVER['QUERY_STRING'] ?? null, 'request_uri' => $_SERVER['REQUEST_URI'] ?? null, 'x_query' => $_SERVER['HTTP_X_QUERY'] ?? null, 'php' => PHP_VERSION]);
-}
-cekLogin();
-// Beberapa hosting mengosongkan atau mengubah $_GET, atau membuang query string. Ambil parameter dari
-// sumber pertama yang berisi aksi yang dikenal: $_GET, QUERY_STRING, lalu header X-Query dari statistik.js.
-const AKSI = ['situs', 'laporan', 'realtime', 'semua'];
-$sumber = [$_GET];
+// statistik.js mengirim permintaan sebagai POST berisi JSON, jadi tidak bergantung pada query string
+// (sebagian hosting membuang atau meng-cache query string). GET tetap diterima sebagai cadangan.
+$IN = json_decode((string) file_get_contents('php://input'), true);
+$sumber = [is_array($IN) ? $IN : [], $_POST, $_GET];
 parse_str((string) ($_SERVER['QUERY_STRING'] ?? ''), $q); $sumber[] = $q;
 parse_str((string) ($_SERVER['HTTP_X_QUERY'] ?? ''), $h); $sumber[] = $h;
+const AKSI = ['situs', 'laporan', 'realtime', 'semua', 'masuk', 'keluar', 'cek'];
 $aksiMentah = [];
+$P = [];
 foreach ($sumber as $p) {
     $a = is_string($p['aksi'] ?? null) ? $p['aksi'] : '';
     $aksiMentah[] = $a;
     $bersih = preg_replace('/[^a-z]/', '', strtolower($a));
-    if (in_array($bersih, AKSI, true)) { $_GET = array_map(fn($v) => is_string($v) ? trim($v) : $v, $p); $_GET['aksi'] = $bersih; break; }
+    if (in_array($bersih, AKSI, true)) { $P = array_map(fn($v) => is_string($v) ? trim($v) : $v, $p); $P['aksi'] = $bersih; break; }
 }
+$cekDiminta = ($P['aksi'] ?? '') === 'cek' || ($_GET['cek'] ?? '') === '1' || strpos((string) ($_SERVER['QUERY_STRING'] ?? ''), 'cek=1') !== false;
+$_GET = $P;
+
+// Cek cepat tanpa login: menampilkan apa yang benar-benar diterima server (tidak berisi rahasia).
+if ($cekDiminta) {
+    keluar(200, ['metode' => $_SERVER['REQUEST_METHOD'] ?? null, 'aksi_diterima' => $aksiMentah, 'query_string' => $_SERVER['QUERY_STRING'] ?? null,
+        'sandi_ada' => sandiFile() !== '', 'php' => PHP_VERSION]);
+}
+if (($P['aksi'] ?? '') === 'masuk') masuk(is_string($P['sandi'] ?? null) ? (string) $P['sandi'] : '');
+if (($P['aksi'] ?? '') === 'keluar') { pasangCookie('', time() - 3600); keluar(200, ['ok' => true]); }
+cekLogin();
 $aksi = (string) ($_GET['aksi'] ?? '');
 $daftar = $CFG['situs'];
 
@@ -369,4 +429,4 @@ try {
     gagal(502, 'Google Analytics: ' . $e->getMessage());
 }
 
-gagal(400, 'Aksi tidak dikenal. Diterima server: ' . json_encode($aksiMentah) . '. Buka /statistik/api.php?cek=1&aksi=situs untuk detail.');
+gagal(400, 'Permintaan tidak dikenali server (aksi diterima: ' . json_encode($aksiMentah) . ').');
