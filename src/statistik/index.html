@@ -10,18 +10,18 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/admin/admin.css">
-<link rel="stylesheet" href="/statistik/statistik.css">
+<link rel="stylesheet" href="/statistik/statistik.css?v=2">
 </head>
 <body>
 
-<!-- LOGIN (token sama dengan /admin/) -->
+<!-- LOGIN (sandi, tersimpan 30 hari di perangkat ini) -->
 <main id="login" class="login" hidden>
   <div class="login-box">
     <span class="mark">IF</span>
     <h1>Statistik web</h1>
-    <p class="muted">Masuk dengan GitHub token yang sama dengan halaman admin. Kalau sudah login di <a href="/admin/">admin</a>, halaman ini langsung terbuka.</p>
+    <p class="muted">Masuk sekali pakai sandi, lalu perangkat ini diingat selama 30 hari.</p>
     <form id="login-form">
-      <label>GitHub token<input id="token" type="password" autocomplete="off" required placeholder="github_pat_…"></label>
+      <label>Sandi<input id="sandi" type="password" autocomplete="current-password" required></label>
       <button class="btn primary" type="submit">Masuk</button>
       <p id="login-err" class="err" hidden></p>
     </form>
@@ -99,6 +99,6 @@
 </div>
 
 <div id="tip" class="tip" hidden></div>
-<script src="/statistik/statistik.js"></script>
+<script src="/statistik/statistik.js?v=2"></script>
 </body>
 </html>

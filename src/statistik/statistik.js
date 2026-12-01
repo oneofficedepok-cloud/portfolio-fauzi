@@ -58,8 +58,12 @@
   }
 
   function api(aksi, q) {
-    var qs = new URLSearchParams(Object.assign({ aksi: aksi }, q || {}));
-    return fetch('/statistik/api.php?' + qs, { headers: { 'X-Token': token, 'X-Query': qs.toString() } }).then(function (r) {
+    // POST + JSON: tidak bergantung pada query string yang kadang dibuang atau di-cache hosting.
+    // Login utama memakai cookie sesi (sandi); token GitHub dari /admin/ tetap diterima kalau ada.
+    var h = { 'Content-Type': 'application/json' };
+    if (token) h['X-Token'] = token;
+    return fetch('/statistik/api.php', { method: 'POST', headers: h, credentials: 'same-origin', cache: 'no-store',
+      body: JSON.stringify(Object.assign({ aksi: aksi }, q || {})) }).then(function (r) {
       return r.json().catch(function () { return { galat: 'Server tidak mengembalikan data (HTTP ' + r.status + '). Pastikan hosting mendukung PHP.' }; })
         .then(function (j) { if (!r.ok) { var e = new Error(j.galat || 'HTTP ' + r.status); e.status = r.status; throw e; } return j; });
     });
@@ -266,16 +270,21 @@
   }
   $('#login-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    token = $('#token').value.trim();
-    mulai().then(function () { try { localStorage.setItem('pf-token', token); } catch (x) {} })
-      .catch(function (x) { keluarLogin(x.message); });
+    var btn = $('#login-form button'); btn.disabled = true;
+    token = '';
+    api('masuk', { sandi: $('#sandi').value }).then(mulai)
+      .catch(function (x) { keluarLogin(x.message); })
+      .then(function () { btn.disabled = false; $('#sandi').value = ''; });
   });
   $('#logout').addEventListener('click', function () {
     try { localStorage.removeItem('pf-token'); } catch (x) {}
-    location.reload();
+    api('keluar').catch(function () {}).then(function () { location.reload(); });
   });
 
   try { var pp = localStorage.getItem('st-periode'); if (pp && $('#periode option[value="' + pp + '"]')) $('#periode').value = pp; } catch (x) {}
-  if (token) mulai().catch(function (x) { keluarLogin(x.message); });
-  else keluarLogin('');
+  // Coba langsung masuk (cookie sesi 30 hari, atau token admin). Kalau belum, tampilkan form sandi.
+  mulai().catch(function (x) {
+    if (token && (x.status === 401 || x.status === 403)) { token = ''; return mulai().catch(function (y) { keluarLogin(y.status === 401 ? '' : y.message); }); }
+    keluarLogin(x.status === 401 ? '' : x.message);
+  });
 })();
