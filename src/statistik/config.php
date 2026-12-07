@@ -6,13 +6,9 @@
 $LUAR_WEB = dirname($_SERVER['DOCUMENT_ROOT'] ?? __DIR__ . '/../..');
 
 return [
-    // Cara masuk cadangan: token GitHub. Hanya akun GitHub yang punya izin push ke repo ini yang bisa membuka statistik
-    // (token yang sama dengan halaman /admin/).
-    'repo' => 'oneofficedepok-cloud/portfolio-fauzi',
-
-    // Sandi untuk masuk ke /statistik/. Buat file teks ini lewat cPanel File Manager di folder home
-    // (DI LUAR public_html), isinya cukup sandi pilihanmu dalam satu baris. Ganti isinya = semua perangkat keluar.
-    'sandi' => $LUAR_WEB . '/statistik-sandi.txt',
+    // Akun untuk masuk ke /statistik/. Buat file teks ini lewat cPanel File Manager di folder home
+    // (DI LUAR public_html): baris 1 = email, baris 2 = password. Ganti isinya = semua perangkat keluar.
+    'akun' => $LUAR_WEB . '/statistik-akun.txt',
 
     // File kunci JSON service account Google. Upload lewat cPanel File Manager ke folder home (DI LUAR public_html).
     'kunci' => $LUAR_WEB . '/ga4-kunci.json',

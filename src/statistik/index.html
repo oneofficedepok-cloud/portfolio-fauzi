@@ -10,18 +10,19 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Plus+Jakarta+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
 <link rel="stylesheet" href="/admin/admin.css">
-<link rel="stylesheet" href="/statistik/statistik.css?v=2">
+<link rel="stylesheet" href="/statistik/statistik.css?v=3">
 </head>
 <body>
 
-<!-- LOGIN (sandi, tersimpan 30 hari di perangkat ini) -->
+<!-- LOGIN (email + password, tersimpan 30 hari di perangkat ini) -->
 <main id="login" class="login" hidden>
   <div class="login-box">
     <span class="mark">IF</span>
     <h1>Statistik web</h1>
-    <p class="muted">Masuk sekali pakai sandi, lalu perangkat ini diingat selama 30 hari.</p>
+    <p class="muted">Masuk pakai email dan password. Perangkat ini diingat selama 30 hari.</p>
     <form id="login-form">
-      <label>Sandi<input id="sandi" type="password" autocomplete="current-password" required></label>
+      <label>Email<input id="email" type="email" autocomplete="username" required></label>
+      <label>Password<input id="sandi" type="password" autocomplete="current-password" required></label>
       <button class="btn primary" type="submit">Masuk</button>
       <p id="login-err" class="err" hidden></p>
     </form>
@@ -99,6 +100,6 @@
 </div>
 
 <div id="tip" class="tip" hidden></div>
-<script src="/statistik/statistik.js?v=2"></script>
+<script src="/statistik/statistik.js?v=3"></script>
 </body>
 </html>
