@@ -2,8 +2,6 @@
 // dan menampilkannya dengan gaya ringkas ala dashboard analytics kanal video.
 (function () {
   var $ = function (s, el) { return (el || document).querySelector(s); };
-  var token = '';
-  try { token = localStorage.getItem('pf-token') || ''; } catch (x) {}
 
   var st = { situs: [], aktif: 'semua', metrik: 'activeUsers', data: null, rtTimer: 0, minta: 0 };
   var nf = new Intl.NumberFormat('id-ID');
@@ -58,13 +56,14 @@
   }
 
   function api(aksi, q) {
-    // POST + JSON: tidak bergantung pada query string yang kadang dibuang atau di-cache hosting.
-    // Login utama memakai cookie sesi (sandi); token GitHub dari /admin/ tetap diterima kalau ada.
-    var h = { 'Content-Type': 'application/json' };
-    if (token) h['X-Token'] = token;
-    return fetch('/statistik/api.php', { method: 'POST', headers: h, credentials: 'same-origin', cache: 'no-store',
-      body: JSON.stringify(Object.assign({ aksi: aksi }, q || {})) }).then(function (r) {
-      return r.json().catch(function () { return { galat: 'Server tidak mengembalikan data (HTTP ' + r.status + '). Pastikan hosting mendukung PHP.' }; })
+    // Aksi & data dikirim di header (X-Aksi, X-Data) supaya tetap sampai walau hosting membuang
+    // query string atau isi POST. Isi POST tetap dikirim sebagai cadangan.
+    var data = q || {}, json = JSON.stringify(data);
+    var b64 = btoa(unescape(encodeURIComponent(json)));
+    return fetch('/statistik/api.php', { method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': 'application/json', 'X-Aksi': aksi, 'X-Data': b64 },
+      body: JSON.stringify(Object.assign({ aksi: aksi }, data)) }).then(function (r) {
+      return r.json().catch(function () { return { galat: 'Server tidak mengembalikan data (HTTP ' + r.status + (r.redirected ? ', dialihkan ke ' + r.url : '') + ').' }; })
         .then(function (j) { if (!r.ok) { var e = new Error(j.galat || 'HTTP ' + r.status); e.status = r.status; throw e; } return j; });
     });
   }
@@ -271,20 +270,15 @@
   $('#login-form').addEventListener('submit', function (e) {
     e.preventDefault();
     var btn = $('#login-form button'); btn.disabled = true;
-    token = '';
-    api('masuk', { sandi: $('#sandi').value }).then(mulai)
+    api('masuk', { email: $('#email').value, sandi: $('#sandi').value }).then(mulai)
       .catch(function (x) { keluarLogin(x.message); })
       .then(function () { btn.disabled = false; $('#sandi').value = ''; });
   });
   $('#logout').addEventListener('click', function () {
-    try { localStorage.removeItem('pf-token'); } catch (x) {}
     api('keluar').catch(function () {}).then(function () { location.reload(); });
   });
 
   try { var pp = localStorage.getItem('st-periode'); if (pp && $('#periode option[value="' + pp + '"]')) $('#periode').value = pp; } catch (x) {}
-  // Coba langsung masuk (cookie sesi 30 hari, atau token admin). Kalau belum, tampilkan form sandi.
-  mulai().catch(function (x) {
-    if (token && (x.status === 401 || x.status === 403)) { token = ''; return mulai().catch(function (y) { keluarLogin(y.status === 401 ? '' : y.message); }); }
-    keluarLogin(x.status === 401 ? '' : x.message);
-  });
+  // Coba langsung masuk (cookie sesi 30 hari). Kalau belum, tampilkan form email + password.
+  mulai().catch(function (x) { keluarLogin(x.status === 401 ? '' : x.message); });
 })();
